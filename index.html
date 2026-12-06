@@ -1,0 +1,480 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#23332e"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><title>LITTLE PARADISE ～心が帰る、小さな楽園～</title><style>
+:root{color-scheme:dark;--ink:#f6ecd5;--muted:#c3cdbb;--line:#ffffff24;--dark:#202e29;--gold:#f2ca86}*{box-sizing:border-box}body{margin:0;background:#25352e;color:var(--ink);font:14px system-ui,sans-serif}button,input,select{font:inherit}button,select,input[type=text]{color:inherit;background:#33473b;border:1px solid var(--line);border-radius:9px;padding:.65em .9em}button{cursor:pointer;min-height:42px}button:hover,button[aria-pressed=true]{background:#52694f}button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.55;cursor:default}header,footer{max-width:1500px;margin:auto;padding:15px clamp(14px,3vw,44px);display:flex;align-items:center;justify-content:space-between;gap:10px}header strong{font:600 16px Georgia,serif;letter-spacing:.14em}header small,footer,small{color:var(--muted)}header div:first-child{display:grid;gap:4px}.wrap{max-width:1500px;margin:auto;padding:0 clamp(9px,2vw,30px)}.stage{position:relative;height:clamp(420px,73dvh,800px);overflow:hidden;border-radius:16px;border:1px solid var(--line);background:#556c6a}canvas{width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none}.title{position:absolute;top:clamp(16px,4vw,48px);left:clamp(14px,4vw,55px);pointer-events:none;text-shadow:0 2px 12px #1a2b28;color:#fff6df}.title h1{font:normal clamp(29px,5vw,74px)/.94 Georgia,serif;margin:.15em 0;letter-spacing:.045em}.title p{margin:.7em 0}.title small{color:#fff3d7;letter-spacing:.13em}.status,.zoom{position:absolute;bottom:10px;background:#24332dde;border:1px solid var(--line);border-radius:10px;padding:5px;display:flex;gap:4px;align-items:center}.status{left:10px;padding:9px;max-width:65%;pointer-events:none}.zoom{right:10px}.zoom button{min-width:40px;padding:4px}.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0}.toolbar button{flex:1;white-space:nowrap}dialog{background:#24362e;color:var(--ink);border:1px solid #687e67;border-radius:16px;width:min(94vw,560px);max-height:79dvh;padding:16px}dialog::backdrop{background:#172c27a8}dialog header{padding:0;position:sticky;top:-16px;background:#24362e;z-index:1}dialog h2{font:normal 24px Georgia,serif;margin:8px 0}dialog p{line-height:1.6}.grid,.row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:8px 0}.grid button{flex:1 0 27%}.item{padding:9px;background:#ffffff09;border-radius:8px;margin:6px 0}.item img{width:100%;display:block;border-radius:6px}label{display:flex;align-items:center;gap:10px;margin:10px 0}input[type=range]{max-width:42vw}#toast{position:fixed;top:9px;left:50%;transform:translateX(-50%);background:#23322e;color:var(--ink);box-shadow:0 3px 20px #0005;border-radius:8px;padding:9px 14px;z-index:4;pointer-events:none}#toast:empty{display:none}.viewing .stage{position:fixed;inset:0;height:100dvh;border:none;border-radius:0;z-index:3}.viewing .overlay{display:none}.viewing header,.viewing footer,.viewing .toolbar{visibility:hidden}footer{font-size:12px}footer span{text-align:right}@media(max-width:600px){.stage{height:clamp(375px,66dvh,650px)}.title h1{font-size:36px}header small{font-size:10px}.toolbar button{flex-basis:23%;padding-inline:4px}.status{font-size:12px}}@media(max-height:480px) and (orientation:landscape){.stage{height:68dvh;min-height:240px}.title h1{font-size:30px}.title small,.title p{display:none}}
+</style></head><body>
+<header><div><strong>LITTLE PARADISE</strong><small id="subtitle"></small></div><div><button id="sound"></button> <button id="language" aria-label="Language"></button></div></header>
+<main class="wrap"><section class="stage" aria-label="Island"><canvas id="scene" tabindex="0" aria-label="Island scene / 島の景色"></canvas><div class="title overlay"><small id="welcome"></small><h1>LITTLE<br>PARADISE</h1><p id="tagline"></p></div><div id="status" class="status overlay" aria-live="polite"></div><div class="zoom overlay"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">＋</button><button id="center" aria-label="Reset camera">◎</button></div></section><nav id="toolbar" class="toolbar" aria-label="Game"></nav></main>
+<footer>Copyright (c) Kazuchi <span id="hint"></span></footer><div id="toast" role="status"></div>
+<dialog id="panel"><header><h2 id="heading"></h2><button id="close" aria-label="Close">✕</button></header><div id="content"></div></dialog><input id="restore" type="file" accept=".json,application/json" hidden>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('scene'), ctx=canvas.getContext('2d',{alpha:false});
+const pair=(ja,en)=>({ja,en});
+const plants={
+ daisy:{name:pair('ヒナギク','Daisy'),time:18,color:'#ffe3a9'}, lavender:{name:pair('ラベンダー','Lavender'),time:42,color:'#c7a2e8'},
+ apple:{name:pair('リンゴ','Apple tree'),time:75,color:'#f88c79'}, carrot:{name:pair('ニンジン','Carrot'),time:30,color:'#ffac65'},
+ moonflower:{name:pair('月灯花','Moonflower'),time:50,color:'#afdfff',rare:true}
+};
+const buildings={house:pair('小さな家','Cottage'), pond:pair('池','Pond'), mill:pair('風車','Windmill'), fire:pair('焚き火','Campfire'), bridge:pair('橋','Bridge'), bath:pair('温泉','Hot spring'), bench:pair('ベンチ','Bench'), path:pair('石畳','Stone path'), grass:pair('草地に戻す','Restore grass')};
+const species={cat:{name:pair('猫','Cat'),color:'#e9ac79',mood:pair('日向ぼっこが好き','Loves sunny spots')},rabbit:{name:pair('ウサギ','Rabbit'),color:'#f3ddd2',mood:pair('好奇心旺盛','Curious')},chinchilla:{name:pair('チンチラ','Chinchilla'),color:'#bdb3d4',mood:pair('静かな場所が好き','Likes quiet spots')},capybara:{name:pair('カピバラ','Capybara'),color:'#ba8963',mood:pair('のんびり屋','Easygoing')}};
+const moments={rainbow:pair('虹','Rainbow'),double:pair('二重の虹','Double rainbow'),meteor:pair('流れ星','Shooting star'),fireflies:pair('蛍','Fireflies'),aurora:pair('オーロラ','Aurora'),butterfly:pair('瑠璃色の蝶','Azure butterfly')};
+const seasons={spring:pair('春','Spring'),summer:pair('夏','Summer'),autumn:pair('秋','Autumn'),winter:pair('冬','Winter')};
+const times={dawn:pair('朝','Morning'),day:pair('昼','Day'),dusk:pair('夕暮れ','Dusk'),night:pair('夜','Night')};
+const weathers={clear:pair('晴れ','Clear'),rain:pair('雨','Rain'),snow:pair('雪','Snow'),mist:pair('霧','Mist')};
+const moods={
+ tired:[pair('疲れた日','After a long day'),'dusk','clear','fire'],
+ calm:[pair('落ち着きたい日','Quiet time'),'day','clear','stream'],
+ sleep:[pair('眠る前','Before sleep'),'night','mist','waves'],
+ focus:[pair('集中したい時','Focus'),'day','rain','rain'],
+ reset:[pair('気分転換したい時','Fresh start'),'dawn','clear','birds']
+};
+const worlds={meadow:{name:pair('風待ちの島','Windrest Isle'),access:'free'},grove:{name:pair('こもれびの庭','Sunbeam Garden'),access:'free'},sakura:{name:pair('桜の郷','Sakura Sanctuary'),access:'future-paid'},snow:{name:pair('白銀の楽園','Snow Paradise'),access:'future-paid'},stars:{name:pair('星空の楽園','Starlight Paradise'),access:'future-paid'}};
+const tracks={}; // Add rights-cleared local tracks as {name: {ja, en}, src: './music/file.ogg'}.
+const ambiences={stream:pair('小川','Stream'),rain:pair('雨','Rain'),fire:pair('焚き火','Campfire'),waves:pair('波','Waves'),birds:pair('鳥','Birds'),wind:pair('風','Wind'),insects:pair('虫','Insects')};
+const key='kazuchi.little-paradise';
+const own=(obj,k)=>typeof k==='string'&&Object.hasOwn(obj,k);
+const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+const now=()=>Date.now();
+const freshIsland=(id)=>({radius:3,season:id==='grove'?'autumn':'spring',time:id==='grove'?'dawn':'dusk',weather:'clear',ambience:'stream',tiles:id==='meadow'?{'-1,-1':{kind:'house'},'1,0':{kind:'pond'},'1,1':{kind:'bridge'},'-2,1':{kind:'bench'},'0,-2':{kind:'apple',at:now()-80000},'2,-1':{kind:'lavender',at:now()-50000},'0,2':{kind:'daisy',at:now()-20000},'-1,2':{kind:'daisy',at:now()-20000},'0,3':{kind:'path'}}:{'0,0':{kind:'mill'},'1,0':{kind:'bath'}},animals:id==='meadow'?[{id:'mugi',kind:'cat',name:'',bond:0},{id:'yuki',kind:'rabbit',name:'',bond:0}]:[{id:'komugi',kind:'chinchilla',name:'',bond:0},{id:'sora',kind:'capybara',name:'',bond:0}]});
+const defaults=()=>({version:1,lang:'ja',world:'meadow',low:false,music:.35,ambient:.45,track:'',discoveries:[],journal:[],islands:{meadow:freshIsland('meadow'),grove:freshIsland('grove')}});
+const inside=(x,y,r)=>Math.abs(x)<=r&&Math.abs(y)<=r&&Math.abs(x)+Math.abs(y)<=r+2;
+function decode(raw){
+ const data=JSON.parse(raw);
+ if(!data||typeof data!=='object'||![0,1].includes(data.version))throw Error('version');
+ if(data.version===0){data.islands=data.islands||{meadow:data.island};data.version=1}
+ if(!data.islands||typeof data.islands!=='object')throw Error('islands');
+ const result=defaults();result.lang=data.lang==='en'?'en':'ja';result.low=Boolean(data.low);
+ for(const k of ['music','ambient'])if(Number.isFinite(data[k]))result[k]=clamp(data[k],0,1);
+ if(own(tracks,data.track))result.track=data.track;
+ const ids=new Set();
+ for(const id of ['meadow','grove']){
+  if(!Object.hasOwn(data.islands,id))continue;
+  const a=data.islands[id];
+  if(!a||typeof a!=='object'||!a.tiles||!Array.isArray(a.animals))throw Error('island');
+  const b=result.islands[id];b.radius=Number.isInteger(a.radius)?clamp(a.radius,3,5):3;
+  for(const [field,valid] of Object.entries({season:seasons,time:times,weather:weathers,ambience:ambiences}))if(own(valid,a[field]))b[field]=a[field];
+  b.tiles={};
+  for(const [coord,tile] of Object.entries(a.tiles)){
+   if(!/^-?[0-5],-?[0-5]$/.test(coord)||!tile||!inside(...coord.split(',').map(Number),b.radius))continue;
+   if(own(plants,tile.kind)||own(buildings,tile.kind))b.tiles[coord]={kind:tile.kind,at:Number.isFinite(tile.at)?clamp(tile.at,0,now()):now()};
+  }
+  b.animals=[];
+  for(const pet of a.animals.slice(0,12)){
+   if(!pet||!own(species,pet.kind)||typeof pet.id!=='string'||!/^[-\w]{1,40}$/.test(pet.id)||ids.has(pet.id))continue;
+   ids.add(pet.id);b.animals.push({id:pet.id,kind:pet.kind,name:typeof pet.name==='string'?pet.name.slice(0,24):'',bond:Number.isInteger(pet.bond)?clamp(pet.bond,0,99):0});
+  }
+ }
+ result.world=own(result.islands,data.world)?data.world:'meadow';
+ if(Array.isArray(data.discoveries))result.discoveries=[...new Set(data.discoveries.filter(x=>[plants,species,moments].some(o=>own(o,x))))];
+ if(Array.isArray(data.journal))result.journal=data.journal.slice(0,40).filter(x=>x&&Number.isFinite(x.at)&&x.at>=0&&x.at<=8640000000000000&&['arrival','growth','moment','expansion','photo'].includes(x.type)&&own(result.islands,x.world)&&typeof x.value==='string'&&x.value.length<=32);
+ return result;
+}
+let storageProblem=false, recovery=false, state;
+try{const raw=localStorage.getItem(key);state=raw?decode(raw):defaults()}catch{state=defaults();storageProblem=true;recovery=true}
+const island=()=>state.islands[state.world], L=p=>p[state.lang], tr=(ja,en)=>state.lang==='ja'?ja:en;
+function save(){
+ if(!recovery)try{localStorage.setItem(key,JSON.stringify(state));storageProblem=false}catch{storageProblem=true}
+ if(storageProblem)status();
+}
+function log(type,value=''){state.journal.unshift({type,value,world:state.world,at:now()});state.journal.length=Math.min(40,state.journal.length)}
+function discover(kind,type){if(!state.discoveries.includes(kind)){state.discoveries.push(kind);log(type,kind);save();return true}return false}
+let photos=[];
+try{photos=JSON.parse(localStorage.getItem(key+'.photos')||'[]').filter(x=>typeof x==='string'&&x.startsWith('data:image/png;base64,')).slice(0,6)}catch{}
+let selection='', active='', viewing=false, toastTimer, miracle=null, visitTime=0, nextMiracle=26, momentIndex=0;
+const camera={x:0,y:0,z:1};let petSpots=[];
+function toast(msg){$('toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',2600)}
+function status(){
+ $('status').textContent=selection?(L(plants[selection]?.name||buildings[selection])+' · '+tr('島のマスを選ぶ','Choose a tile')):L(worlds[state.world].name)+' · '+L(seasons[island().season])+' · '+L(times[island().time])+' · '+L(weathers[island().weather]);
+ if(storageProblem)$('status').textContent+=' · '+tr('自動保存不可','Autosave unavailable');
+}
+function node(tag,text,parent){const el=document.createElement(tag);if(text)el.textContent=text;parent?.append(el);return el}
+function button(parent,text,action,pressed){const b=node('button',text,parent);b.type='button';b.onclick=action;if(typeof pressed==='boolean')b.setAttribute('aria-pressed',String(pressed));return b}
+function row(parent){const div=node('div','',parent);div.className='row';return div}
+const toolLabels={build:pair('島づくり','Build'),animals:pair('動物','Animals'),mood:pair('気分','Mood'),view:pair('鑑賞','Watch'),photo:pair('撮影','Photo'),journal:pair('図鑑・アルバム','Journal'),map:pair('地図','Map'),settings:pair('設定','Settings')};
+function chrome(){
+ document.documentElement.lang=state.lang;
+ $('subtitle').textContent=tr('心が帰る、小さな楽園','A small island to come home to');
+ $('welcome').textContent=tr('おかえりなさい。','WELCOME HOME.');
+ $('tagline').textContent=tr('ここでは、何も頑張らなくていい。','Here, you don’t have to rush.');
+ $('hint').textContent=tr('ドラッグで移動 · 動物をタップして触れ合う','Drag to look around · Tap an animal to say hello');
+ $('language').textContent=tr('English','日本語');$('sound').textContent=audioOn?tr('♪ 消音','♪ Mute'):tr('♪ 音を聴く','♪ Sound');
+ $('toolbar').replaceChildren();
+ for(const [id,label] of Object.entries(toolLabels))button($('toolbar'),L(label),()=>id==='view'?watch():id==='photo'?takePhoto():open(id));
+ status();
+}
+function placeKind(kind){selection=kind;$('panel').close();status();canvas.focus()}
+function open(id,petId){
+ active=id;const p=$('content');p.replaceChildren();$('heading').textContent=L(toolLabels[id]);const a=island();
+ if(id==='build'){
+  node('p',tr('植物や建物を選び、島のマスをタップします。空いているマスで自由に試してみましょう。','Choose something, then tap a tile to place it.'),p);
+  const grid=node('div','',p);grid.className='grid';
+  for(const [k,v] of Object.entries(plants)){if(!v.rare||state.discoveries.includes(k))button(grid,L(v.name),()=>placeKind(k))}
+  for(const [k,v] of Object.entries(buildings))button(grid,L(v),()=>placeKind(k));
+  const controls=row(p);
+  button(controls,tr('配置をやめる','Stop placing'),()=>{selection='';$('panel').close();status()});
+  const expand=button(controls,tr('島を広げる','Expand island'),()=>{a.radius++;log('expansion',String(a.radius));save();open('build')});expand.disabled=a.radius>=5;
+ }
+ if(id==='animals'){
+  for(const pet of a.animals){
+   const item=node('div','',p);item.className='item';if(pet.id===petId)item.style.outline='1px solid #f2ca86';
+   node('strong',petName(pet)+' · '+L(species[pet.kind].mood),item);
+   node('p',tr('なかよし ','Bond ')+pet.bond,item);
+   const r=row(item);
+   for(const [jp,en,amount] of [['なでる','Pet',1],['おやつ','Treat',2]])button(r,tr(jp,en),()=>{pet.bond=clamp(pet.bond+amount,0,99);save();toast(petName(pet)+' ♡');open('animals',pet.id)});
+   const form=node('form','',item);form.className='row';const input=node('input','',form);input.type='text';input.maxLength=24;input.placeholder=tr('名前','Name');input.setAttribute('aria-label',input.placeholder);input.value=pet.name;
+   const rename=node('button',tr('名前を保存','Save name'),form);rename.type='submit';form.onsubmit=e=>{e.preventDefault();pet.name=input.value.trim();save();open('animals',pet.id)};
+   const other=Object.keys(state.islands).find(k=>k!==state.world);
+   const move=button(item,tr('引っ越す → ','Move → ')+L(worlds[other].name),()=>{a.animals=a.animals.filter(x=>x!==pet);state.islands[other].animals.push(pet);save();open('animals')});move.disabled=state.islands[other].animals.length>=12;
+  }
+  if(!a.animals.length)node('p',tr('この島の動物はお出かけ中です。','The animals are away on another island.'),p);
+ }
+ if(id==='mood'){
+  const r=row(p);for(const [label,time,weather,ambience] of Object.values(moods))button(r,L(label),()=>{Object.assign(a,{time,weather,ambience});save();updateAudio();$('panel').close();status()});
+  for(const [field,values] of Object.entries({season:seasons,time:times,weather:weathers,ambience:ambiences})){const choices=row(p);for(const [k,v] of Object.entries(values))button(choices,L(v),()=>{a[field]=k;save();updateAudio();status();open('mood')},a[field]===k)}
+ }
+ if(id==='journal'){
+  node('p',tr('島で出会ったもの','Discoveries'),p);
+  const entries=row(p);for(const group of [plants,species,moments])for(const [k,v] of Object.entries(group))node('span',state.discoveries.includes(k)?L(v.name||v):'◇',entries);
+  for(const [k,v] of Object.entries(moments))if(state.discoveries.includes(k))button(p,L(v)+' ↻',()=>{$('panel').close();showMoment(k)});
+  node('p',tr('思い出アルバム','Memory album'),p);
+  for(const image of photos){const item=node('div','',p);item.className='item';const img=node('img','',item);img.src=image;img.alt=tr('島の写真','Island photo');button(item,tr('保存・共有','Save / share'),()=>sharePhoto(image))}
+  for(const entry of state.journal){const names={...plants,...species,...moments};const name=own(names,entry.value)?L(names[entry.value].name||names[entry.value]):'';const label={arrival:tr('動物との出会い','Met an animal'),growth:tr('植物が育ちました','A plant matured'),moment:tr('小さな奇跡','A small wonder'),expansion:tr('島が広がりました','The island grew'),photo:tr('写真を撮りました','A photo was taken')};node('div',new Date(entry.at).toLocaleDateString(state.lang)+' · '+L(worlds[entry.world].name)+' · '+label[entry.type]+(name?' · '+name:''),p).className='item'}
+ }
+ if(id==='map'){
+  for(const [k,v] of Object.entries(worlds)){const b=button(row(p),L(v.name)+' · '+(v.access==='free'?tr('無料','Free'):tr('有料追加候補','Proposed DLC')),()=>{state.world=k;selection='';miracle=null;resetCamera();save();updateAudio();status();$('panel').close()},k===state.world);b.disabled=v.access!=='free'}
+  const planted=Object.entries(a.tiles).filter(([,tile])=>own(plants,tile.kind));
+  if(planted.length){node('p',tr('植物をもうひとつの島へ移す','Move a plant to the other island'),p);const r=row(p);
+   for(const [coord,tile] of planted)button(r,L(plants[tile.kind].name)+' ('+coord+')',()=>{const other=Object.keys(state.islands).find(k=>k!==state.world),target=state.islands[other];for(let x=-target.radius;x<=target.radius;x++)for(let y=-target.radius;y<=target.radius;y++){const key=x+','+y;if(inside(x,y,target.radius)&&!target.tiles[key]){target.tiles[key]=tile;delete a.tiles[coord];save();open('map');toast(tr('植物を移しました','Plant moved'));return}}toast(tr('移動先に空きがありません','The other island is full'))});
+  }
+ }
+ if(id==='settings'){
+  for(const [k,label] of [['music',tr('BGM','Music')],['ambient',tr('環境音','Ambience')]]){const line=node('label',label,p);const input=node('input','',line);input.type='range';input.min=0;input.max=1;input.step=.01;input.value=state[k];input.oninput=()=>{state[k]=Number(input.value);updateAudio();save()}}
+  if(Object.keys(tracks).length){const line=node('label','BGM',p);const select=node('select','',line);for(const [k,v] of Object.entries({'':{name:pair('島のピアノ','Island piano')},...tracks})){const option=node('option',L(v.name),select);option.value=k}select.value=state.track;select.onchange=()=>{state.track=select.value;updateAudio();save()}}
+  const controls=row(p);
+  button(controls,state.low?tr('軽量設定','Low effects'):tr('標準設定','Standard effects'),()=>{state.low=!state.low;resize();save();open('settings')},state.low);
+  button(controls,tr('バックアップ','Export save'),()=>download(new Blob([JSON.stringify({save:state,photos})],{type:'application/json'}),'little-paradise-save.json'));
+  button(controls,tr('復元ファイルを選ぶ','Choose save to restore'),()=>$('restore').click());
+  node('p',tr('セーブは、このブラウザに保存されます。別の機器へ移すときはバックアップを使えます。','Your island is stored in this browser. Export a backup to move it to another device.'),p);
+ }
+ if(!$('panel').open)$('panel').showModal();
+}
+function petName(p){return p.name||({mugi:tr('むぎ','Mugi'),yuki:tr('ゆき','Yuki'),komugi:tr('こむぎ','Komugi'),sora:tr('そら','Sora')})[p.id]||L(species[p.kind].name)}
+$('close').onclick=()=>$('panel').close();
+$('language').onclick=()=>{state.lang=state.lang==='ja'?'en':'ja';save();chrome()};
+$('restore').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  if(file.size>4000000)throw Error('size');
+  const raw=JSON.parse(await file.text()), imported=decode(JSON.stringify(raw.save??raw));
+  const importedPhotos=Array.isArray(raw.photos)?raw.photos.slice(0,6).filter(x=>typeof x==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x)&&x.length<550000):[];
+  if(!confirm(tr('現在の島とアルバムをバックアップの内容に置き換えますか？','Replace your current islands and album with this backup?')))return;
+  state=imported;photos=importedPhotos;recovery=false;save();savePhotos();selection='';miracle=null;resetCamera();resize();updateAudio();chrome();$('panel').close();toast(tr('バックアップを復元しました','Backup restored'));
+ }catch{toast(tr('このファイルは復元できません','This file could not be restored'))}
+};
+function download(blob,name){const url=URL.createObjectURL(blob);const a=node('a','',document.body);a.href=url;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
+function savePhotos(){try{localStorage.setItem(key+'.photos',JSON.stringify(photos));return true}catch{toast(tr('写真をこのブラウザに保存できません','Photo storage is unavailable'));return false}}
+function takePhoto(){draw(visitTime);const image=canvas.toDataURL('image/png');photos=[image,...photos].slice(0,6);const saved=savePhotos();log('photo');save();open('journal');if(saved)toast(tr('アルバムに写真を追加しました','Photo added to your album'))}
+async function sharePhoto(image){
+ const data=atob(image.split(',')[1]), bytes=Uint8Array.from(data,c=>c.charCodeAt(0));
+ const file=new File([bytes],'little-paradise.png',{type:'image/png'});
+ try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'LITTLE PARADISE'});return}}catch(e){if(e.name==='AbortError')return}
+ download(file,file.name);
+}
+function watch(){viewing=!viewing;document.body.classList.toggle('viewing',viewing);$('toast').textContent='';resize();canvas.focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&viewing)watch();else if(e.key==='Escape'&&selection&&!$('panel').open){selection='';status()}});
+const palettes={
+ dawn:['#526f85','#f5bd95','#ffe7ad','#f8d7bc','#afc5c1'],
+ day:['#4e8b99','#bddbbf','#fff2bc','#e0f2d7','#8db8b1'],
+ dusk:['#414966','#d39789','#ffda99','#f8c1a2','#968b9f'],
+ night:['#18283e','#43546c','#f1e7c6','#7e8ba2','#566c87']
+};
+const grass={spring:['#9bbb70','#a9c780','#739856','#557e4c'],summer:['#90b876','#a1c780','#649650','#517647'],autumn:['#c5aa68','#d3bc79','#9b854e','#746746'],winter:['#d1e0d8','#e3eee2','#a2bdb9','#829d9f']};
+const rnd=n=>{const x=Math.sin(n*128.721+12.51)*43758.545;return x-Math.floor(x)};
+function poly(color,pts){ctx.fillStyle=color;ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(Math.round(x),Math.round(y)):ctx.moveTo(Math.round(x),Math.round(y)));ctx.closePath();ctx.fill()}
+function box(color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))}
+function line(color,width,pts){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke()}
+function disk(color,x,y,r){ctx.fillStyle=color;for(let j=-Math.floor(r);j<=r;j++){const dx=Math.floor(Math.sqrt(r*r-j*j));ctx.fillRect(Math.round(x)-dx,Math.round(y)+j,dx*2+1,1)}}
+const project=(x,y)=>[(x-y)*24,(x+y)*12];
+function diamond(color,x,y,rx=24,ry=12){poly(color,[[x-rx,y],[x,y-ry],[x+rx,y],[x,y+ry]])}
+function tilesFor(r){const list=[];for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)if(inside(x,y,r))list.push([x,y]);return list.sort((a,b)=>a[0]+a[1]-b[0]-b[1])}
+const geometry=[tilesFor(3),tilesFor(4),tilesFor(5)];
+function tree(x,y,t,seed,fruit){
+ const tone=island().season;
+ const leaves={spring:['#4d7653','#78a168','#bad384'],summer:['#396d52','#5b9966','#9ac575'],autumn:['#87584a','#c38254','#edb870'],winter:['#587d7c','#83a6a3','#d5e6db']}[tone];
+ const sway=state.low?0:Math.sin(t*1.6+seed)*1.4;
+ diamond('#46594b55',x+4,y+1,17,7);box('#654e44',x-2,y-29,5,29);box('#b18b65',x,y-25,2,21);
+ for(const [dx,dy,r] of [[-9,-29,10],[8,-28,12],[0,-39,15],[-9,-38,9],[8,-42,9]]){
+  disk(leaves[0],x+dx+sway,y+dy+2,r);disk(leaves[1],x+dx+sway,y+dy,r-2);
+  disk(leaves[2],x+dx+sway-2,y+dy-4,r*.47);
+ }
+ for(let i=0;i<14;i++){const tx=x+(rnd(i+seed*37)-.5)*27+sway,ty=y-26-rnd(i+seed*17)*23;box(fruit&&i%3===0?'#ed9983':leaves[2]+'88',tx,ty,fruit&&i%3===0?3:2,2)}
+}
+function cottage(x,y){
+ diamond('#344a395e',x+5,y+4,29,11);
+ poly('#e3be8f',[[x-20,y-29],[x,y-19],[x,y+8],[x-20,y-2]]);
+ poly('#b98167',[[x,y-19],[x+22,y-30],[x+22,y-3],[x,y+8]]);
+ for(let i=0;i<4;i++){line('#ae806966',1,[[x-19,y-23+i*5],[x,y-14+i*5],[x+22,y-25+i*5]])}
+ poly('#6d4547',[[x-25,y-27],[x-14,y-48],[x+7,y-57],[x+28,y-31],[x,y-16]]);
+ poly('#c27767',[[x-25,y-29],[x-14,y-49],[x+7,y-58],[x-4,y-38]]);
+ poly('#9b5553',[[x-14,y-49],[x+7,y-58],[x+28,y-33],[x+26,y-30],[x+3,y-20],[x-4,y-38]]);
+ for(let i=1;i<5;i++)line('#e7a17d65',1,[[x-12+i*3,y-46+i*4],[x+7+i*4,y-54+i*4]]);
+ box('#694b43',x+11,y-52,6,13);box('#e0ac86',x+10,y-54,9,3);
+ box('#695347',x-9,y-13,6,14);box('#ffe2a1',x-18,y-20,6,5);box('#644d46',x-16,y-20,1,5);box('#ffda9b',x+7,y-15,8,6);box('#73534d',x+10,y-15,2,6);
+}
+function water(x,y,t,hot){
+ diamond('#6e8b6b',x,y,24,12);diamond('#55999b',x,y,21,10);diamond('#6fb9b4',x,y-1,17,8);
+ for(let i=0;i<6;i++){const xx=x+(rnd(i+99)-.5)*23,yy=y+(rnd(i+809)-.5)*9;box('#d0f0ce99',xx,yy,2+4*(1+Math.sin(t*1.8+i)),1)}
+ if(hot)for(let i=0;i<4;i++)box('#fff7de99',x-10+i*6+Math.sin(t+i)*2,y-8-((t*5+i*4)%14),2,4);
+}
+function building(kind,x,y,t){
+ if(kind==='house'){cottage(x,y);return}
+ if(kind==='pond'||kind==='bath'||kind==='bridge')water(x,y,t,kind==='bath');
+ if(kind==='bridge'){for(let i=-11;i<=11;i+=4){poly('#ab7556',[[x+i-10,y+i*.5],[x+i+9,y+i*.5-9],[x+i+13,y+i*.5-6],[x+i-6,y+i*.5+3]])}return}
+ if(kind==='mill'){
+  poly('#dbc096',[[x-10,y-1],[x-7,y-34],[x+5,y-34],[x+10,y-1]]);poly('#9b625d',[[x-11,y-33],[x-1,y-44],[x+9,y-33]]);box('#865c4b',x-3,y-9,5,9);
+  ctx.save();ctx.translate(x,y-31);ctx.rotate(state.low?.45:t*.38+.45);for(let i=0;i<4;i++){box('#775747',-1,-23,2,24);box('#f8deaf',1,-22,5,14);ctx.rotate(Math.PI/2)}ctx.restore();return
+ }
+ if(kind==='fire'){
+  diamond('#c5a88c',x,y,10,5);box('#795646',x-7,y-2,14,4);const h=10+Math.sin(t*7)*3;poly('#ee805e',[[x-6,y],[x-4,y-7],[x,y-h],[x+5,y-5],[x+6,y]]);poly('#ffdb89',[[x-3,y],[x,y-h*.7],[x+3,y]]);return
+ }
+ if(kind==='bench'){box('#6e5542',x-8,y-5,2,8);box('#6e5542',x+6,y-5,2,8);box('#cb9365',x-10,y-8,20,4);box('#b37759',x-10,y-13,20,3)}
+ if(kind==='path')for(let i=0;i<7;i++)diamond(i%2?'#dec6a6':'#c1aa92',x+(rnd(i+21)-.5)*29,y+(rnd(i+33)-.5)*12,4,2);
+}
+function field(tile,x,y,t){
+ const p=plants[tile.kind],g=clamp((now()-tile.at)/(p.time*1000),0,1);
+ if(tile.kind==='apple'&&g>.8){tree(x,y,t,12,true);return}
+ diamond('#715d4e88',x,y,15,7);
+ for(let i=0;i<7;i++){
+  const xx=x+(rnd(i+31)-.5)*24,yy=y+(rnd(i+45)-.5)*8,h=Math.round(2+g*(4+rnd(i+52)*9)),sway=state.low?0:Math.sin(t*2+i)*1.15;
+  line('#426c49',1,[[xx,yy],[xx+sway,yy-h]]);box('#729151',xx-2,yy-h*.45,4,2);
+  if(g>.46){const c=g>=1?p.color:'#86a76c';box(c,xx+sway-2,yy-h-1,4,3);if(tile.kind==='daisy')box('#e7ab65',xx+sway,yy-h,1,1)}
+ }
+}
+function buddy(p,x,y,t,i,rest){
+ const s=species[p.kind],rabbit=p.kind==='rabbit',chin=p.kind==='chinchilla',capy=p.kind==='capybara',cat=p.kind==='cat';
+ const jump=rest?0:Math.round(Math.abs(Math.sin(t*3+i))*2);
+ diamond('#354f3a66',x,y+2,10,4);y-=jump;
+ if(cat||chin)line(s.color,3,[[x+5,y-4],[x+10,y-8],[x+9,y-12]]);
+ const coat=s.color;box('#675a57',x-7,y-7,15,8);box(coat,x-7,y-8,15,7);box('#fff2db55',x-6,y-8,12,2);box(coat,x-10,y-10,capy?9:8,8);
+ if(rabbit){box(coat,x-9,y-17,3,8);box(coat,x-4,y-18,3,8);box('#d89eaa',x-8,y-16,1,5);disk('#fff3d7',x+7,y-5,2)}
+ if(chin){disk('#877b9a',x-9,y-11,3);disk(coat,x-3,y-13,3)}
+ if(cat){poly(coat,[[x-10,y-9],[x-10,y-14],[x-6,y-10],[x-3,y-14],[x-2,y-9]]);box('#ad765d',x+1,y-8,2,3)}
+ if(capy){box('#996548',x-11,y-6,5,4);box('#8c634b',x-5,y-12,3,3)}
+ box('#473b3c',x-8,y-7,rest?3:1,1);box('#b78381',x-10,y-5,2,1);
+}
+function cloud(x,y,s,c,d){
+ const shape=[[-72,7],[-62,4],[-48,4],[-48,0],[-34,0],[-34,-5],[-20,-5],[-20,-10],[-6,-10],[-6,-14],[12,-14],[12,-10],[25,-10],[25,-5],[43,-5],[43,0],[60,0],[60,5],[81,5],[81,10],[-72,10]];
+ poly(c,shape.map(([dx,dy])=>[x+dx*s,y+dy*s]));box(d,x-57*s,y+7*s,126*s,3*s);box(c,x-43*s,y+13*s,91*s,2*s);
+}
+let transform={x:0,y:0,s:1},last=0,prior=performance.now();
+function draw(t){
+ const w=canvas.width,h=canvas.height,a=island(),colors=palettes[a.time],tone=grass[a.season];
+ const gradient=ctx.createLinearGradient(0,0,0,h);gradient.addColorStop(0,colors[0]);gradient.addColorStop(1,colors[1]);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+ for(let i=0;i<(state.low?15:50);i++){const x=rnd(i+11)*w,y=rnd(i+58)*h*.7;box(a.time==='night'?'#ffefd1aa':'#fff1ce45',x,y,i%7===0?2:1,1)}
+ const sunX=w*.78,sunY=h*.26,sunRadius=Math.max(13,Math.round(Math.min(w,h)*.074));
+ disk(colors[2]+'22',sunX,sunY,sunRadius+8);disk(colors[2]+'33',sunX,sunY,sunRadius+4);disk(colors[2],sunX,sunY,sunRadius);
+ if(a.time==='night')disk(colors[0],sunX+sunRadius*.44,sunY-sunRadius*.25,sunRadius*.86);
+ for(let i=0;i<3;i++){
+  const points=[[0,h]];for(let j=0;j<=24;j++){const x=j*w/24,y=h*(.53+i*.099)+Math.sin(j*.58+i*3)*h*.034+rnd(j+i*90)*h*.052;points.push([x,y])}points.push([w,h]);poly(colors[4]+['75','96','ae'][i],points);
+ }
+ for(let i=0;i<9;i++){const s=.27+rnd(i+100)*.65,x=((rnd(i+11)*w+t*(i%3+1)*.8)%(w+140))-55,y=h*(.33+rnd(i+90)*.52);cloud(x,y,s,colors[3]+(i%2?'80':'a2'),colors[4]+'6a')}
+ const scale=Math.min(w/((a.radius+1)*83),h/((a.radius+1)*46))*camera.z;
+ transform={x:w*.51+camera.x,y:h*.56+camera.y,s:scale};
+ ctx.save();ctx.translate(transform.x,transform.y);ctx.scale(scale,scale);
+ const tiles=geometry[a.radius-3];
+ for(const [tx,ty] of tiles){
+  const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
+  for(const edge of [0,1]){
+   if(edge===0?inside(tx,ty+1,a.radius):inside(tx+1,ty,a.radius))continue;
+   const dir=edge===0?-1:1,xx=x+dir*24,deep=30+rnd(seed+90)*28;
+   poly(edge===0?'#745a59':'#5c4b58',[[xx,y],[x,y+12],[x,y+deep+13],[x+dir*13,y+deep+1],[xx,y+deep*.66]]);
+   poly(edge===0?'#a47c64':'#8b695f',[[xx,y+5],[x,y+17],[x,y+25],[x+dir*11,y+23],[xx,y+14]]);
+   poly(tone[3],[[xx,y],[x,y+12],[x,y+17],[x+dir*9,y+14],[x+dir*9,y+16],[x+dir*15,y+11],[xx,y+8]]);
+   for(let j=0;j<6;j++){const u=rnd(seed+j*4),xx2=x+dir*u*21;box(j%2?'#c194765e':'#493d4b66',xx2,y+18+(1-u)*13+rnd(seed+j)*11,2+rnd(j+seed)*4,2)}
+  }
+ }
+ for(const [tx,ty] of tiles){
+  const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
+  diamond(tone[rnd(seed)>.52?0:1],x,y,24.7,12.35);
+  for(let i=0;i<(state.low?2:7);i++){const xx=x+(rnd(seed+i*113)-.5)*31,yy=y+(rnd(seed+i*161)-.5)*8;box(i%3===0?'#fff4b980':tone[2]+'98',xx,yy,1+i%3,1+i%2)}
+  if(selection)diamond('#fff1c32a',x,y,22,10);
+ }
+ const fall=state.world==='meadow'&&a.tiles['1,0']?.kind==='pond';
+ if(fall){
+  const [x,y]=project(a.radius,0);
+  poly('#75bac2b5',[[x+5,y+9],[x+12,y+6],[x+15,y+48],[x+11,y+66],[x+5,y+58],[x+6,y+38]]);
+  for(let i=0;i<9;i++){const yy=(t*24+i*8)%54;box(i%2?'#e4f6dbb0':'#83d3ce',x+6+i%5,y+11+yy,1,3+i%5)}
+  for(let i=0;i<7;i++)box('#dff3dc94',x+(rnd(i+4)-.5)*24,y+63+(t*5+i)%7,3,1);
+ }
+ const objects=[];
+ for(const [tx,ty] of tiles){
+  const [x,y]=project(tx,ty),tile=a.tiles[tx+','+ty];
+  if(tile&&['pond','bridge','bath','path'].includes(tile.kind)){building(tile.kind,x,y,t);continue}
+  if(tile&&tile.kind!=='grass')objects.push([y,()=>own(plants,tile.kind)?field(tile,x,y,t):building(tile.kind,x,y,t)]);
+  else if(ty===-a.radius&&tx%2===0)objects.push([y,()=>tree(x,y,t,tx+9,false)]);
+  else if((tx*13+ty*5)%7===0)objects.push([y,()=>{disk('#68895a',x,y-2,4);box('#edcc8a',x-3,y-5,2,2);box('#f1daa5',x+3,y-3,2,2)}]);
+ }
+ petSpots=[];
+ a.animals.forEach((p,i)=>{
+  const rest=(t+i*9)%34>24, meet=(t%50)>36;
+  const angle=(rest?Math.floor((t+i*9)/34)*34+24-i*9:t)*(.22+i*.025)+i*1.1;
+  const [x,y]=project(meet?Math.sin(t*.8)*.12+i*.22:Math.cos(angle)*1.35,meet?1.3+i*.08:Math.sin(angle)*1.3+.3);
+  petSpots.push({x,y:y-6,id:p.id});objects.push([y,()=>{buddy(p,x,y,t,i,rest);if(rest&&i%2===0){box('#f8e4c8',x-3,y-18,2,1);box('#f8e4c8',x,y-21,3,1)}else if(meet&&i<2){box('#f0a69c',x-2,y-17,5,2);box('#f0a69c',x,y-15,1,1)}}]);
+ });
+ objects.sort((a,b)=>a[0]-b[0]).forEach(([,paint])=>paint());
+ if(a.time==='night'){ctx.globalCompositeOperation='source-atop';ctx.fillStyle='#222e580e';ctx.fillRect(-a.radius*48,-a.radius*24-40,a.radius*96,a.radius*48+85);ctx.globalCompositeOperation='source-over'}
+ ctx.restore();
+ if(a.weather==='mist'){for(let i=0;i<4;i++)cloud((i*.32-.1)*w+Math.sin(t*.2+i)*28,h*(.58+i*.1),1.8,colors[3]+'47',colors[3]+'48')}
+ if(a.weather==='rain'||a.weather==='snow'){
+  const rain=a.weather==='rain';
+  for(let i=0;i<(state.low?24:85);i++){
+   const x=(rnd(i+200)*w+t*(rain?-20:6)%w+w)%w,y=(rnd(i+255)*h+t*(rain?113:19))%h;
+   if(rain)line('#e7f8ed83',1,[[x,y],[x-2,y+7]]);else box('#faf7e6bd',x+Math.sin(t+i)*4,y,1+i%2,1+i%2)
+  }
+ }
+ if(miracle){
+  const elapsed=t-miracle.started;
+  if(miracle.kind==='rainbow'||miracle.kind==='double'){
+   for(let a=0;a<(miracle.kind==='double'?2:1);a++)['#f49898aa','#f5c18caa','#f6e5a5aa','#b8dca5aa','#a2c8dcaa'].forEach((c,i)=>{ctx.strokeStyle=c;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(w*.7,h*.71,w*(.26+a*.035)-i*2,h*(.44+a*.046)-i*2,0,Math.PI,Math.PI*2);ctx.stroke()});
+  }else if(miracle.kind==='aurora'){
+   for(let i=0;i<40;i++){const x=i*w/39,y=h*.27+Math.sin(i*.13+t*.45)*h*.074;box(i%3?'#8fe8b125':'#c8a8f245',x,y,w/39+1,19+rnd(i)*32)}
+  }else if(miracle.kind==='meteor'){
+   for(let i=0;i<3;i++){const p=((elapsed+i*2)%6)/6,x=w*(.72-.46*p),y=h*(.13+.21*p);line('#fff2c5aa',1,[[x+23,y-11],[x,y]]);box('#fff7d7',x,y,3,2)}
+  }else{
+   for(let i=0;i<(miracle.kind==='butterfly'?5:18);i++){const x=w*(.25+rnd(i+55)*.5)+Math.sin(t*(.7+i%3)+i)*14,y=h*(.43+rnd(i+65)*.24)+Math.cos(t+i)*10;box(miracle.kind==='butterfly'?'#9ae1f7':'#fff09a',x,y,2+i%2,2)}
+  }
+ }
+}
+function showMoment(kind){
+ miracle={kind,started:visitTime};discover(kind,'moment');
+ if(kind==='butterfly'||kind==='fireflies')discover('moonflower','growth');
+ if(!viewing)toast(tr('小さな奇跡 · ','A small wonder · ')+L(moments[kind]));
+}
+function growth(){
+ let changed=false;
+ for(const p of island().animals)if(!state.discoveries.includes(p.kind)){state.discoveries.push(p.kind);log('arrival',p.kind);changed=true}
+ for(const tile of Object.values(island().tiles))if(own(plants,tile.kind)&&!state.discoveries.includes(tile.kind)&&now()-tile.at>=plants[tile.kind].time*1000){state.discoveries.push(tile.kind);log('growth',tile.kind);changed=true}
+ if(changed)save();
+}
+function resize(){const rect=canvas.getBoundingClientRect();const limit=state.low?305:530, s=Math.min(1,limit/Math.max(rect.width,rect.height));camera.x=0;camera.y=0;canvas.width=Math.max(1,Math.round(rect.width*s));canvas.height=Math.max(1,Math.round(rect.height*s));draw(visitTime)}
+new ResizeObserver(resize).observe(canvas);
+function resetCamera(){camera.x=0;camera.y=0;camera.z=1;draw(visitTime)}
+function zoom(change){camera.z=clamp(camera.z*change,.65,2.5);draw(visitTime)}
+$('plus').onclick=()=>zoom(1.2);$('minus').onclick=()=>zoom(1/1.2);$('center').onclick=resetCamera;
+canvas.addEventListener('wheel',e=>{if(e.ctrlKey)return;e.preventDefault();zoom(e.deltaY<0?1.09:1/1.09)},{passive:false});
+let pointer=null,suppressTap=false,pinch=0;
+const fingers=new Map();
+function separation(){const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+canvas.onpointerdown=e=>{
+ if(e.button!==0&&e.pointerType==='mouse')return;
+ fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});canvas.setPointerCapture(e.pointerId);
+ if(fingers.size===2){pinch=separation();suppressTap=true}
+ if(!pointer){pointer={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};if(fingers.size===1)suppressTap=false}
+};
+canvas.onpointermove=e=>{
+ if(!fingers.has(e.pointerId))return;
+ fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(fingers.size===2){const distance=separation();if(pinch>0&&distance>0)zoom(distance/pinch);pinch=distance;return}
+ if(!pointer||pointer.id!==e.pointerId||suppressTap)return;
+ const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+ if(!pointer.moved&&Math.hypot(dx,dy)<5)return;
+ const rect=canvas.getBoundingClientRect();
+ camera.x=clamp(camera.x+dx*canvas.width/rect.width,-canvas.width,canvas.width);camera.y=clamp(camera.y+dy*canvas.height/rect.height,-canvas.height,canvas.height);
+ Object.assign(pointer,{x:e.clientX,y:e.clientY,moved:true});draw(visitTime);
+};
+function clickAt(e){
+ if(viewing){watch();return}
+ const r=canvas.getBoundingClientRect(),x=((e.clientX-r.left)*canvas.width/r.width-transform.x)/transform.s,y=((e.clientY-r.top)*canvas.height/r.height-transform.y)/transform.s;
+ if(!selection){const p=petSpots.find(p=>Math.hypot(p.x-x,p.y-y)<13);if(p)open('animals',p.id);return}
+ const tx=Math.round((x/24+y/12)/2),ty=Math.round((y/12-x/24)/2),a=island();
+ if(!inside(tx,ty,a.radius))return;
+ const k=tx+','+ty;
+ if(selection==='grass')delete a.tiles[k];else a.tiles[k]={kind:selection,at:now()};
+ save();toast(tr('島を模様替えしました','Island updated'));
+}
+canvas.onpointerup=e=>{fingers.delete(e.pointerId);if(pointer?.id===e.pointerId){if(!pointer.moved&&!suppressTap)clickAt(e);pointer=null}};
+canvas.onpointercancel=e=>{fingers.delete(e.pointerId);if(pointer?.id===e.pointerId)pointer=null};
+canvas.onkeydown=e=>{if(viewing&&(e.key==='Enter'||e.key===' ')){e.preventDefault();watch()}const offsets={ArrowDown:[0,-9],ArrowUp:[0,9],ArrowRight:[-9,0],ArrowLeft:[9,0]};if(own(offsets,e.key)){e.preventDefault();camera.x=clamp(camera.x+offsets[e.key][0],-canvas.width,canvas.width);camera.y=clamp(camera.y+offsets[e.key][1],-canvas.height,canvas.height);draw(visitTime)}};
+let audioOn=false, audio=null, ambientNode, ambientGain, musicGain, trackAudio, playingTrack='', noteTimer=null, tuneIndex=0;
+const tune=[60,67,72,64,69,76,67,62,67,74,65,69,72,64,67,60];
+function startAudio(){
+ if(audio)return;
+ audio=new (window.AudioContext||window.webkitAudioContext)();
+ ambientGain=audio.createGain();ambientGain.connect(audio.destination);
+ musicGain=audio.createGain();musicGain.connect(audio.destination);
+ trackAudio=new Audio();trackAudio.loop=true;
+}
+function note(hz,start,volume,bus,duration=1.8){
+ const envelope=audio.createGain(),voice=audio.createOscillator();
+ voice.type='sine';voice.frequency.value=hz;voice.connect(envelope);envelope.connect(bus);
+ envelope.gain.setValueAtTime(.0001,start);envelope.gain.exponentialRampToValueAtTime(volume,start+.045);envelope.gain.exponentialRampToValueAtTime(.0001,start+duration);
+ voice.start(start);voice.stop(start+duration+.03);voice.onended=()=>{voice.disconnect();envelope.disconnect()};
+}
+function soundStep(){
+ if(!audioOn||document.hidden||audio.state!=='running')return;
+ const start=audio.currentTime+.03;
+ if(!state.track){
+  const midi=tune[tuneIndex++%tune.length],hz=440*2**((midi-69)/12);
+  note(hz,start,.105,musicGain);note(hz*2,start,.022,musicGain,.42);
+  if(tuneIndex%4===1)note(hz/2,start,.065,musicGain,2.5);
+ }
+ const ambient=island().ambience;
+ if(ambient==='birds'||ambient==='insects'){
+  const hz=ambient==='birds'?1250+Math.random()*450:3600;
+  note(hz,start,.023,ambientGain,.16);note(hz*1.24,start+.18,.018,ambientGain,.13);
+ }
+}
+const soundProfiles={stream:[960,.25],rain:[2100,.42],fire:[440,.26],waves:[270,.47],birds:[1150,.11],wind:[390,.32],insects:[710,.1]};
+let ambientKind='';
+function updateAudio(){
+ if(!audio)return;
+ const on=audioOn&&!document.hidden, kind=island().ambience;
+ if(ambientKind!==kind){
+  if(ambientNode){ambientNode.stop();ambientNode.disconnect()}
+  const [cutoff,level]=soundProfiles[kind],buffer=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),samples=buffer.getChannelData(0);
+  let pink=0;
+  for(let i=0;i<samples.length;i++){
+   const white=Math.random()*2-1;
+   pink=.977*pink+.023*white;
+   const phase=i/samples.length, taper=Math.min(1,phase*120,(1-phase)*120);
+   const swell=kind==='waves'?.49+.5*Math.sin(phase*Math.PI*2)**2:1;
+   samples[i]=(pink*1.7+white*(kind==='rain'?.28:.1)+(kind==='fire'&&Math.random()<.003?.45*white:0))*level*taper*swell;
+  }
+  const filter=audio.createBiquadFilter();filter.type='lowpass';filter.frequency.value=cutoff;filter.connect(ambientGain);
+  ambientNode=audio.createBufferSource();ambientNode.buffer=buffer;ambientNode.loop=true;ambientNode.connect(filter);ambientNode.onended=()=>filter.disconnect();ambientNode.start();ambientKind=kind;
+ }
+ const t=audio.currentTime;
+ ambientGain.gain.setTargetAtTime(on?state.ambient:0,t,.12);
+ musicGain.gain.setTargetAtTime(on?state.music:0,t,.12);
+ if(playingTrack!==state.track){playingTrack=state.track;trackAudio.src=tracks[state.track]?.src||''}
+ trackAudio.volume=state.music;
+ if(playingTrack&&on)trackAudio.play().catch(()=>{});else trackAudio.pause();
+ if(on&&!noteTimer){soundStep();noteTimer=setInterval(soundStep,870)}
+ if(!on&&noteTimer){clearInterval(noteTimer);noteTimer=null}
+}
+$('sound').onclick=async()=>{
+ if(audioOn){audioOn=false;updateAudio();await audio.suspend().catch(()=>{});chrome();return}
+ try{startAudio();await audio.resume();audioOn=true;updateAudio();chrome()}catch{toast(tr('音声を開始できません','Audio could not start'))}
+};
+document.addEventListener('visibilitychange',()=>{
+ prior=performance.now();growth();
+ if(!audio)return;
+ updateAudio();if(document.hidden)audio.suspend().catch(()=>{});else if(audioOn)audio.resume().catch(()=>{});
+});
+const momentsOrder=['butterfly','rainbow','fireflies','meteor','double','aurora'];
+function frame(ms){
+ const interval=state.low?65:32;
+ if(ms-last>=interval&&!document.hidden){
+  visitTime+=Math.min(.15,(ms-prior)/1000);prior=ms;last=ms;
+  if(miracle&&visitTime-miracle.started>13)miracle=null;
+  if(visitTime>=nextMiracle&&!miracle){
+   const pending=momentsOrder.find(k=>!state.discoveries.includes(k));
+   showMoment(pending||momentsOrder[momentIndex++%momentsOrder.length]);nextMiracle=visitTime+49;
+  }
+  draw(visitTime);
+ }
+ requestAnimationFrame(frame);
+}
+chrome();resize();growth();
+setInterval(growth,1500);requestAnimationFrame(frame);
+if((location.protocol==='https:'||location.hostname==='localhost')&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>
