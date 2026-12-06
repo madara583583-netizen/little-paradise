@@ -277,8 +277,8 @@ function draw(t){
   const points=[[0,h]];for(let j=0;j<=24;j++){const x=j*w/24,y=h*(.53+i*.099)+Math.sin(j*.58+i*3)*h*.034+rnd(j+i*90)*h*.052;points.push([x,y])}points.push([w,h]);poly(colors[4]+['75','96','ae'][i],points);
  }
  for(let i=0;i<9;i++){const s=.27+rnd(i+100)*.65,x=((rnd(i+11)*w+t*(i%3+1)*.8)%(w+140))-55,y=h*(.33+rnd(i+90)*.52);cloud(x,y,s,colors[3]+(i%2?'80':'a2'),colors[4]+'6a')}
- const scale=Math.min(w/((a.radius+1)*83),h/((a.radius+1)*46))*camera.z;
- transform={x:w*.51+camera.x,y:h*.56+camera.y,s:scale};
+ const scale=Math.min(w/((a.radius+1)*86),h/(a.radius*48+146))*camera.z;
+ transform={x:w*.51+camera.x,y:h*.48+camera.y,s:scale};
  ctx.save();ctx.translate(transform.x,transform.y);ctx.scale(scale,scale);
  const tiles=geometry[a.radius-3];
  for(const [tx,ty] of tiles){
