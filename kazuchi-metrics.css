@@ -1,0 +1,11 @@
+.kazuchi-metrics-settings {
+  display:block; margin:.6rem auto; max-width:min(42rem,100%); padding:.75rem;
+  color:#14221e; background:#f4f7f5; border:1px solid #8da79b; border-radius:8px;
+  text-align:left; font:14px/1.6 system-ui,sans-serif; overflow-wrap:anywhere;
+}
+.kazuchi-metrics-settings summary {cursor:pointer}
+.kazuchi-metrics-settings button {
+  color:#14221e; background:#fff; border:1px solid #547464; border-radius:6px;
+  min-height:44px; padding:.4rem .7rem; font:inherit; cursor:pointer;
+}
+.kazuchi-metrics-settings a {color:#17563e}

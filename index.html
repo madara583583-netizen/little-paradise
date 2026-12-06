@@ -1,4 +1,5 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#23332e"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><title>LITTLE PARADISE ～心が帰る、小さな楽園～</title><style>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#23332e"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><title>LITTLE PARADISE ～心が帰る、小さな楽園～</title><link rel="stylesheet" href="kazuchi-metrics.css?v=1"><script src="kazuchi-metrics-config.js?v=1"></script><script src="kazuchi-metrics.js?v=1"></script>
+<style>
 :root{color-scheme:dark;--ink:#f6ecd5;--muted:#c3cdbb;--line:#ffffff24;--dark:#202e29;--gold:#f2ca86}*{box-sizing:border-box}body{margin:0;background:#25352e;color:var(--ink);font:14px system-ui,sans-serif}button,input,select{font:inherit}button,select,input[type=text]{color:inherit;background:#33473b;border:1px solid var(--line);border-radius:9px;padding:.65em .9em}button{cursor:pointer;min-height:42px}button:hover,button[aria-pressed=true]{background:#52694f}button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.55;cursor:default}header,footer{max-width:1500px;margin:auto;padding:15px clamp(14px,3vw,44px);display:flex;align-items:center;justify-content:space-between;gap:10px}header strong{font:600 16px Georgia,serif;letter-spacing:.14em}header small,footer,small{color:var(--muted)}header div:first-child{display:grid;gap:4px}.wrap{max-width:1500px;margin:auto;padding:0 clamp(9px,2vw,30px)}.stage{position:relative;height:clamp(420px,73dvh,800px);overflow:hidden;border-radius:16px;border:1px solid var(--line);background:#556c6a}canvas{width:100%;height:100%;display:block;image-rendering:pixelated;touch-action:none}.title{position:absolute;top:clamp(16px,4vw,48px);left:clamp(14px,4vw,55px);pointer-events:none;text-shadow:0 2px 12px #1a2b28;color:#fff6df}.title h1{font:normal clamp(29px,5vw,74px)/.94 Georgia,serif;margin:.15em 0;letter-spacing:.045em}.title p{margin:.7em 0}.title small{color:#fff3d7;letter-spacing:.13em}.status,.zoom{position:absolute;bottom:10px;background:#24332dde;border:1px solid var(--line);border-radius:10px;padding:5px;display:flex;gap:4px;align-items:center}.status{left:10px;padding:9px;max-width:65%;pointer-events:none}.zoom{right:10px}.zoom button{min-width:40px;padding:4px}.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0}.toolbar button{flex:1;white-space:nowrap}dialog{background:#24362e;color:var(--ink);border:1px solid #687e67;border-radius:16px;width:min(94vw,560px);max-height:79dvh;padding:16px}dialog::backdrop{background:#172c27a8}dialog header{padding:0;position:sticky;top:-16px;background:#24362e;z-index:1}dialog h2{font:normal 24px Georgia,serif;margin:8px 0}dialog p{line-height:1.6}.grid,.row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:8px 0}.grid button{flex:1 0 27%}.item{padding:9px;background:#ffffff09;border-radius:8px;margin:6px 0}.item img{width:100%;display:block;border-radius:6px}label{display:flex;align-items:center;gap:10px;margin:10px 0}input[type=range]{max-width:42vw}#toast{position:fixed;top:9px;left:50%;transform:translateX(-50%);background:#23322e;color:var(--ink);box-shadow:0 3px 20px #0005;border-radius:8px;padding:9px 14px;z-index:4;pointer-events:none}#toast:empty{display:none}.viewing .stage{position:fixed;inset:0;height:100dvh;border:none;border-radius:0;z-index:3}.viewing .overlay{display:none}.viewing header,.viewing footer,.viewing .toolbar{visibility:hidden}footer{font-size:12px}footer span{text-align:right}footer a{color:var(--gold);text-underline-offset:3px;white-space:nowrap}footer{flex-wrap:wrap}@media(max-width:600px){.stage{height:clamp(375px,66dvh,650px)}.title h1{font-size:36px}header small{font-size:10px}.toolbar button{flex-basis:23%;padding-inline:4px}.status{font-size:12px}}@media(max-height:480px) and (orientation:landscape){.stage{height:68dvh;min-height:240px}.title h1{font-size:30px}.title small,.title p{display:none}}
 </style></head><body>
 <header><div><strong>LITTLE PARADISE</strong><small id="subtitle"></small></div><div><button id="sound"></button> <button id="language" aria-label="Language"></button></div></header>
@@ -190,6 +191,7 @@ function open(id,petId){
  if(!$('panel').open)$('panel').showModal();
 }
 function visitRuins(){
+ window.KazuchiMetrics?.action('ruins');
  if(state.world!=='meadow'){state.world='meadow';selection='';miracle=null;resetCamera();updateAudio();status();save()}
  open('ruin');
 }
@@ -233,7 +235,7 @@ async function sharePhoto(image){
  try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'LITTLE PARADISE'});return}}catch(e){if(e.name==='AbortError')return}
  download(file,file.name);
 }
-function watch(){viewing=!viewing;document.body.classList.toggle('viewing',viewing);$('toast').textContent='';resize();canvas.focus()}
+function watch(){viewing=!viewing;if(viewing)window.KazuchiMetrics?.action('watch');document.body.classList.toggle('viewing',viewing);$('toast').textContent='';resize();canvas.focus()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&viewing)watch();else if(e.key==='Escape'&&selection&&!$('panel').open){selection='';status()}});
 const palettes={
  dawn:['#526f85','#f5bd95','#ffe7ad','#f8d7bc','#afc5c1'],
@@ -565,6 +567,7 @@ function clickAt(e){
  if(!selection){const p=petSpots.find(p=>Math.hypot(p.x-x,p.y-y)<13);if(p)open('animals',p.id);return}
  const tx=Math.round((x/24+y/12)/2),ty=Math.round((y/12-x/24)/2),a=island();
  if(!inside(tx,ty,a.radius)||pullStart!==null)return;
+ window.KazuchiMetrics?.action('garden');
  const k=tx+','+ty;
  if(selection==='grass')delete a.tiles[k];else a.tiles[k]={kind:selection,at:now()};
  save();toast(tr('島を模様替えしました','Island updated'));
