@@ -35,14 +35,14 @@ const own=(obj,k)=>typeof k==='string'&&Object.hasOwn(obj,k);
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const now=()=>Date.now();
 const freshIsland=(id)=>({radius:3,season:id==='grove'?'autumn':'spring',time:id==='grove'?'dawn':'dusk',weather:'clear',ambience:'stream',tiles:id==='meadow'?{'-1,-1':{kind:'house'},'1,0':{kind:'pond'},'1,1':{kind:'bridge'},'-2,1':{kind:'bench'},'0,-2':{kind:'apple',at:now()-80000},'2,-1':{kind:'lavender',at:now()-50000},'0,2':{kind:'daisy',at:now()-20000},'-1,2':{kind:'daisy',at:now()-20000},'0,3':{kind:'path'}}:{'0,0':{kind:'mill'},'1,0':{kind:'bath'}},animals:id==='meadow'?[{id:'mugi',kind:'cat',name:'',bond:0},{id:'yuki',kind:'rabbit',name:'',bond:0}]:[{id:'komugi',kind:'chinchilla',name:'',bond:0},{id:'sora',kind:'capybara',name:'',bond:0}]});
-const defaults=()=>({version:1,lang:'ja',world:'meadow',low:false,music:.35,ambient:.45,track:'',discoveries:[],journal:[],islands:{meadow:freshIsland('meadow'),grove:freshIsland('grove')}});
+const defaults=()=>({version:1,lang:'ja',world:'meadow',low:false,music:.35,ambient:.45,track:'',ruinJoined:false,discoveries:[],journal:[],islands:{meadow:freshIsland('meadow'),grove:freshIsland('grove')}});
 const inside=(x,y,r)=>Math.abs(x)<=r&&Math.abs(y)<=r&&Math.abs(x)+Math.abs(y)<=r+2;
 function decode(raw){
  const data=JSON.parse(raw);
  if(!data||typeof data!=='object'||![0,1].includes(data.version))throw Error('version');
  if(data.version===0){data.islands=data.islands||{meadow:data.island};data.version=1}
  if(!data.islands||typeof data.islands!=='object')throw Error('islands');
- const result=defaults();result.lang=data.lang==='en'?'en':'ja';result.low=Boolean(data.low);
+ const result=defaults();result.lang=data.lang==='en'?'en':'ja';result.low=Boolean(data.low);result.ruinJoined=data.ruinJoined===true;
  for(const k of ['music','ambient'])if(Number.isFinite(data[k]))result[k]=clamp(data[k],0,1);
  if(own(tracks,data.track))result.track=data.track;
  const ids=new Set();
@@ -50,11 +50,11 @@ function decode(raw){
   if(!Object.hasOwn(data.islands,id))continue;
   const a=data.islands[id];
   if(!a||typeof a!=='object'||!a.tiles||!Array.isArray(a.animals))throw Error('island');
-  const b=result.islands[id];b.radius=Number.isInteger(a.radius)?clamp(a.radius,3,5):3;
+  const b=result.islands[id];b.radius=Number.isInteger(a.radius)?clamp(a.radius,3,id==='meadow'&&result.ruinJoined?6:5):3;
   for(const [field,valid] of Object.entries({season:seasons,time:times,weather:weathers,ambience:ambiences}))if(own(valid,a[field]))b[field]=a[field];
   b.tiles={};
   for(const [coord,tile] of Object.entries(a.tiles)){
-   if(!/^-?[0-5],-?[0-5]$/.test(coord)||!tile||!inside(...coord.split(',').map(Number),b.radius))continue;
+   if(!/^-?[0-6],-?[0-6]$/.test(coord)||!tile||!inside(...coord.split(',').map(Number),b.radius))continue;
    if(own(plants,tile.kind)||own(buildings,tile.kind))b.tiles[coord]={kind:tile.kind,at:Number.isFinite(tile.at)?clamp(tile.at,0,now()):now()};
   }
   b.animals=[];
@@ -65,7 +65,7 @@ function decode(raw){
  }
  result.world=own(result.islands,data.world)?data.world:'meadow';
  if(Array.isArray(data.discoveries))result.discoveries=[...new Set(data.discoveries.filter(x=>[plants,species,moments].some(o=>own(o,x))))];
- if(Array.isArray(data.journal))result.journal=data.journal.slice(0,40).filter(x=>x&&Number.isFinite(x.at)&&x.at>=0&&x.at<=8640000000000000&&['arrival','growth','moment','expansion','photo'].includes(x.type)&&own(result.islands,x.world)&&typeof x.value==='string'&&x.value.length<=32);
+ if(Array.isArray(data.journal))result.journal=data.journal.slice(0,40).filter(x=>x&&Number.isFinite(x.at)&&x.at>=0&&x.at<=8640000000000000&&['arrival','growth','moment','expansion','photo','ruin'].includes(x.type)&&own(result.islands,x.world)&&typeof x.value==='string'&&x.value.length<=32);
  return result;
 }
 let storageProblem=false, recovery=false, state;
@@ -80,7 +80,9 @@ function discover(kind,type){if(!state.discoveries.includes(kind)){state.discove
 let photos=[];
 try{photos=JSON.parse(localStorage.getItem(key+'.photos')||'[]').filter(x=>typeof x==='string'&&x.startsWith('data:image/png;base64,')).slice(0,6)}catch{}
 let selection='', active='', viewing=false, toastTimer, miracle=null, visitTime=0, nextMiracle=26, momentIndex=0;
-const camera={x:0,y:0,z:1};let petSpots=[];
+const camera={x:0,y:0,z:1};let petSpots=[], ruinSpot=null, runeOrder=[], runeNotice='', pullStart=null;
+const runes={seed:pair('種','Seed'),rain:pair('雨','Rain'),sun:pair('太陽','Sun')};
+const ruinReady=()=>state.discoveries.includes('carrot')||state.discoveries.includes('moonflower')||Object.values(state.islands).some(a=>a.animals.some(p=>p.bond>=2));
 function toast(msg){$('toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',2600)}
 function status(){
  $('status').textContent=selection?(L(plants[selection]?.name||buildings[selection])+' · '+tr('島のマスを選ぶ','Choose a tile')):L(worlds[state.world].name)+' · '+L(seasons[island().season])+' · '+L(times[island().time])+' · '+L(weathers[island().weather]);
@@ -89,7 +91,7 @@ function status(){
 function node(tag,text,parent){const el=document.createElement(tag);if(text)el.textContent=text;parent?.append(el);return el}
 function button(parent,text,action,pressed){const b=node('button',text,parent);b.type='button';b.onclick=action;if(typeof pressed==='boolean')b.setAttribute('aria-pressed',String(pressed));return b}
 function row(parent){const div=node('div','',parent);div.className='row';return div}
-const toolLabels={build:pair('島づくり','Build'),animals:pair('動物','Animals'),mood:pair('気分','Mood'),view:pair('鑑賞','Watch'),photo:pair('撮影','Photo'),journal:pair('図鑑・アルバム','Journal'),map:pair('地図','Map'),settings:pair('設定','Settings')};
+const toolLabels={build:pair('島づくり','Build'),animals:pair('動物','Animals'),mood:pair('気分','Mood'),view:pair('鑑賞','Watch'),photo:pair('撮影','Photo'),journal:pair('図鑑・アルバム','Journal'),map:pair('地図','Map'),ruin:pair('古代遺跡','Ruins'),settings:pair('設定','Settings')};
 function chrome(){
  document.documentElement.lang=state.lang;
  $('subtitle').textContent=tr('心が帰る、小さな楽園','A small island to come home to');
@@ -98,7 +100,7 @@ function chrome(){
  $('hint').textContent=tr('ドラッグで移動 · 動物をタップして触れ合う','Drag to look around · Tap an animal to say hello');
  $('language').textContent=tr('English','日本語');$('sound').textContent=audioOn?tr('♪ 消音','♪ Mute'):tr('♪ 音を聴く','♪ Sound');
  $('toolbar').replaceChildren();
- for(const [id,label] of Object.entries(toolLabels))button($('toolbar'),L(label),()=>id==='view'?watch():id==='photo'?takePhoto():open(id));
+ for(const [id,label] of Object.entries(toolLabels))button($('toolbar'),L(label),()=>id==='view'?watch():id==='photo'?takePhoto():id==='ruin'?visitRuins():open(id));
  status();
 }
 function placeKind(kind){selection=kind;$('panel').close();status();canvas.focus()}
@@ -111,7 +113,7 @@ function open(id,petId){
   for(const [k,v] of Object.entries(buildings))button(grid,L(v),()=>placeKind(k));
   const controls=row(p);
   button(controls,tr('配置をやめる','Stop placing'),()=>{selection='';$('panel').close();status()});
-  const expand=button(controls,tr('島を広げる','Expand island'),()=>{a.radius++;log('expansion',String(a.radius));save();open('build')});expand.disabled=a.radius>=5;
+  const expand=button(controls,tr('島を広げる','Expand island'),()=>{a.radius++;log('expansion',String(a.radius));save();open('build')});expand.disabled=pullStart!==null||a.radius>=(state.world==='meadow'&&state.ruinJoined?6:5);
  }
  if(id==='animals'){
   for(const pet of a.animals){
@@ -137,13 +139,29 @@ function open(id,petId){
   for(const [k,v] of Object.entries(moments))if(state.discoveries.includes(k))button(p,L(v)+' ↻',()=>{$('panel').close();showMoment(k)});
   node('p',tr('思い出アルバム','Memory album'),p);
   for(const image of photos){const item=node('div','',p);item.className='item';const img=node('img','',item);img.src=image;img.alt=tr('島の写真','Island photo');button(item,tr('保存・共有','Save / share'),()=>sharePhoto(image))}
-  for(const entry of state.journal){const names={...plants,...species,...moments};const name=own(names,entry.value)?L(names[entry.value].name||names[entry.value]):'';const label={arrival:tr('動物との出会い','Met an animal'),growth:tr('植物が育ちました','A plant matured'),moment:tr('小さな奇跡','A small wonder'),expansion:tr('島が広がりました','The island grew'),photo:tr('写真を撮りました','A photo was taken')};node('div',new Date(entry.at).toLocaleDateString(state.lang)+' · '+L(worlds[entry.world].name)+' · '+label[entry.type]+(name?' · '+name:''),p).className='item'}
+  for(const entry of state.journal){const names={...plants,...species,...moments};const name=own(names,entry.value)?L(names[entry.value].name||names[entry.value]):'';const label={arrival:tr('動物との出会い','Met an animal'),growth:tr('植物が育ちました','A plant matured'),moment:tr('小さな奇跡','A small wonder'),expansion:tr('島が広がりました','The island grew'),photo:tr('写真を撮りました','A photo was taken'),ruin:tr('離れ島がつながりました','The floating islet joined')};node('div',new Date(entry.at).toLocaleDateString(state.lang)+' · '+L(worlds[entry.world].name)+' · '+label[entry.type]+(name?' · '+name:''),p).className='item'}
  }
  if(id==='map'){
   for(const [k,v] of Object.entries(worlds)){const b=button(row(p),L(v.name)+' · '+(v.access==='free'?tr('無料','Free'):tr('有料追加候補','Proposed DLC')),()=>{state.world=k;selection='';miracle=null;resetCamera();save();updateAudio();status();$('panel').close()},k===state.world);b.disabled=v.access!=='free'}
   const planted=Object.entries(a.tiles).filter(([,tile])=>own(plants,tile.kind));
   if(planted.length){node('p',tr('植物をもうひとつの島へ移す','Move a plant to the other island'),p);const r=row(p);
    for(const [coord,tile] of planted)button(r,L(plants[tile.kind].name)+' ('+coord+')',()=>{const other=Object.keys(state.islands).find(k=>k!==state.world),target=state.islands[other];for(let x=-target.radius;x<=target.radius;x++)for(let y=-target.radius;y<=target.radius;y++){const key=x+','+y;if(inside(x,y,target.radius)&&!target.tiles[key]){target.tiles[key]=tile;delete a.tiles[coord];save();open('map');toast(tr('植物を移しました','Plant moved'));return}}toast(tr('移動先に空きがありません','The other island is full'))});
+  }
+ }
+ if(id==='ruin'){
+  if(state.ruinJoined){
+   node('p',tr('石碑の光が、離れ島をここへ導きました。つながった土地にも、花や建物を置けます。','The stones guided the floating islet home. You can plant and build on the new land.'),p);
+  }else if(!ruinReady()){
+   node('p',tr('風待ちの島の端に、古い石碑があります。動物におやつをあげるか、ニンジンを育てると、石碑の文字が浮かびます。','An old marker stands at the edge of Windrest Isle. Give an animal a treat or grow a carrot to reveal its inscription.'),p);
+  }else{
+   node('p',tr('石碑に刻まれた言葉','Inscription on the stone'),p);
+   node('p',tr('「まず土に種を置く。次に空から雨が降る。最後に太陽が芽を照らす。」','“First, a seed rests in the soil. Then rain falls from the sky. At last, the sun lights the sprout.”'),p).className='item';
+   node('p',tr('刻まれた順に、石の印を押してください。','Touch the stone symbols in the order described.'),p);
+   const choices=row(p);
+   for(const k of ['sun','seed','rain'])button(choices,L(runes[k]),()=>pressRune(k),runeOrder.includes(k));
+   const message=node('p',runeNotice||[0,1,2].map(i=>runeOrder[i]?L(runes[runeOrder[i]]):'◇').join('  ·  '),p);
+   message.setAttribute('role','status');
+   button(p,tr('最初から','Reset stones'),()=>{runeOrder=[];runeNotice='';open('ruin')});
   }
  }
  if(id==='settings'){
@@ -157,6 +175,21 @@ function open(id,petId){
  }
  if(!$('panel').open)$('panel').showModal();
 }
+function visitRuins(){
+ if(state.world!=='meadow'){state.world='meadow';selection='';miracle=null;resetCamera();updateAudio();status();save()}
+ open('ruin');
+}
+function pressRune(k){
+ const solution=['seed','rain','sun'];
+ if(k!==solution[runeOrder.length]){
+  runeOrder=[];runeNotice=tr('石の光が静かに消えました。何度でも試せます。','The stones grew quiet. Take your time and try again.');open('ruin');return
+ }
+ runeNotice='';runeOrder.push(k);
+ if(runeOrder.length<solution.length){open('ruin');return}
+ runeOrder=[];state.ruinJoined=true;island().radius=Math.min(6,island().radius+1);log('ruin');save();
+ pullStart=visitTime;selection='';$('panel').close();resetCamera();status();
+ toast(tr('離れた浮島がゆっくり近づいてきます','A floating islet is slowly drawing closer'));
+}
 function petName(p){return p.name||({mugi:tr('むぎ','Mugi'),yuki:tr('ゆき','Yuki'),komugi:tr('こむぎ','Komugi'),sora:tr('そら','Sora')})[p.id]||L(species[p.kind].name)}
 $('close').onclick=()=>$('panel').close();
 $('language').onclick=()=>{state.lang=state.lang==='ja'?'en':'ja';save();chrome()};
@@ -167,7 +200,7 @@ $('restore').onchange=async e=>{
   const raw=JSON.parse(await file.text()), imported=decode(JSON.stringify(raw.save??raw));
   const importedPhotos=Array.isArray(raw.photos)?raw.photos.slice(0,6).filter(x=>typeof x==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(x)&&x.length<550000):[];
   if(!confirm(tr('現在の島とアルバムをバックアップの内容に置き換えますか？','Replace your current islands and album with this backup?')))return;
-  state=imported;photos=importedPhotos;recovery=false;save();savePhotos();selection='';miracle=null;resetCamera();resize();updateAudio();chrome();$('panel').close();toast(tr('バックアップを復元しました','Backup restored'));
+  state=imported;photos=importedPhotos;recovery=false;save();savePhotos();selection='';runeOrder=[];runeNotice='';pullStart=null;miracle=null;resetCamera();resize();updateAudio();chrome();$('panel').close();toast(tr('バックアップを復元しました','Backup restored'));
  }catch{toast(tr('このファイルは復元できません','This file could not be restored'))}
 };
 function download(blob,name){const url=URL.createObjectURL(blob);const a=node('a','',document.body);a.href=url;a.download=name;a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
@@ -196,7 +229,7 @@ function disk(color,x,y,r){ctx.fillStyle=color;for(let j=-Math.floor(r);j<=r;j++
 const project=(x,y)=>[(x-y)*24,(x+y)*12];
 function diamond(color,x,y,rx=24,ry=12){poly(color,[[x-rx,y],[x,y-ry],[x+rx,y],[x,y+ry]])}
 function tilesFor(r){const list=[];for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)if(inside(x,y,r))list.push([x,y]);return list.sort((a,b)=>a[0]+a[1]-b[0]-b[1])}
-const geometry=[tilesFor(3),tilesFor(4),tilesFor(5)];
+const geometry=[3,4,5,6].map(tilesFor);
 function block(x,y,r,h,top,left,right){
  const v=r/2;
  poly(left,[[x-r,y],[x,y+v],[x,y+v+h],[x-r,y+h]]);
@@ -209,14 +242,15 @@ function tree(x,y,t,seed,fruit){
  diamond('#38523059',x+5,y+2,17,8);
  block(x,y-29,4,29,'#ba9265','#9a714f','#684a41');
  for(let j=0;j<4;j++)box('#d3a97985',x-3,y-23+j*5,1,3);
- const canopy=[[-10,-33,10],[9,-34,11],[0,-44,15],[-8,-48,9],[7,-51,9]];
+ const canopy=[[-11,-32,9],[10,-33,10],[-5,-38,12],[5,-40,13],[0,-48,12],[-7,-49,8],[7,-53,8],[0,-57,6]];
  for(let i=0;i<canopy.length;i++){
   const [dx,dy,r]=canopy[i],xx=x+dx,yy=y+dy+(state.low?0:Math.round(Math.sin(t*1.2+seed)*.65));
   block(xx,yy,r,8,leaves[0],leaves[1],leaves[2]);
   for(let k=0;k<5;k++){
    const u=rnd(seed*61+i*17+k*8),v=rnd(seed*41+i*77+k*5);
    diamond(k%2?'#e7e6a859':'#45673b45',xx+(u-v)*r*.81,yy+(u+v-1)*r*.42,2+k%2,1+k%2*.5);
-   if(fruit&&k%3===0)box('#f4ad86',xx+(u-.5)*r,yy+r/2+1,3,3);
+   box(k%2?leaves[0]+'76':leaves[2]+'91',xx+(u-.5)*r*1.7,yy+r/2+v*4,2,1);
+   if(fruit&&k%3===0){box('#d78265',xx+(u-.5)*r,yy+r/2+1,3,3);box('#ffd3a2',xx+(u-.5)*r,yy+r/2+1,1,1)}
   }
  }
 }
@@ -268,12 +302,25 @@ function buddy(p,x,y,t,i,rest){
  const jump=rest?0:Math.round(Math.abs(Math.sin(t*3+i))*2);
  diamond('#354f3a66',x,y+2,10,4);y-=jump;
  if(cat||chin)line(s.color,3,[[x+5,y-4],[x+10,y-8],[x+9,y-12]]);
- const coat=s.color;box('#675a57',x-7,y-7,15,8);box(coat,x-7,y-8,15,7);box('#fff2db55',x-6,y-8,12,2);box(coat,x-10,y-10,capy?9:8,8);
+ const coat=s.color, width=capy?18:rabbit?13:15;
+ const shadow={cat:'#ac6b50',rabbit:'#c6a9a5',chinchilla:'#8a819e',capybara:'#886149'}[p.kind];
+ if(!rest){
+  const stride=state.low?0:Math.round(Math.sin(t*6+i)*1.4);
+  box(shadow,x-5+stride,y-2,3,4);box(shadow,x+4-stride,y-2,3,4);
+ }
+ poly(shadow,[[x-8,y-6],[x-5,y-10],[x+width-10,y-10],[x+width-7,y-6],[x+width-8,y-1],[x-5,y]]);
+ poly(coat,[[x-7,y-7],[x-4,y-10],[x+width-11,y-10],[x+width-8,y-7],[x+width-9,y-3],[x-5,y-2]]);
+ poly(coat,[[x-11,y-6],[x-10,y-9],[x-7,y-11],[x-3,y-10],[x-2,y-6],[x-5,y-4],[x-10,y-4]]);
+ box('#fff2dc6f',x-4,y-9,width-6,1);
+ for(let j=0;j<5;j++)box(j%2?shadow+'a0':'#fff4df70',x-4+j*2,y-7+(j%3),1,1);
+ if(cat){box(shadow,x+2,y-8,2,3);box(shadow,x+6,y-8,1,2)}
+ if(rabbit||chin)box('#fdf1e6b0',x-8,y-5,5,2);
+
  if(rabbit){box(coat,x-9,y-17,3,8);box(coat,x-4,y-18,3,8);box('#d89eaa',x-8,y-16,1,5);disk('#fff3d7',x+7,y-5,2)}
  if(chin){disk('#877b9a',x-9,y-11,3);disk(coat,x-3,y-13,3)}
  if(cat){poly(coat,[[x-10,y-9],[x-10,y-14],[x-6,y-10],[x-3,y-14],[x-2,y-9]]);box('#ad765d',x+1,y-8,2,3)}
  if(capy){box('#996548',x-11,y-6,5,4);box('#8c634b',x-5,y-12,3,3)}
- box('#473b3c',x-8,y-7,rest?3:1,1);box('#b78381',x-10,y-5,2,1);
+ box('#473b3c',x-8,y-7,rest?3:1,1);if(!rest)box('#fff6df',x-8,y-8,1,1);box(capy?'#62463c':'#ab7470',x-11,y-5,2,1);
 }
 function cloud(x,y,s,c,d){
  const shape=[[-72,7],[-62,4],[-48,4],[-48,0],[-34,0],[-34,-5],[-20,-5],[-20,-10],[-6,-10],[-6,-14],[12,-14],[12,-10],[25,-10],[25,-5],[43,-5],[43,0],[60,0],[60,5],[81,5],[81,10],[-72,10]];
@@ -294,15 +341,38 @@ function draw(t){
  const scale=Math.min(w/((a.radius+1)*86),h/(a.radius*48+146))*camera.z;
  transform={x:w*.51+camera.x,y:h*.48+camera.y,s:scale};
  ctx.save();ctx.translate(transform.x,transform.y);ctx.scale(scale,scale);
- const tiles=geometry[a.radius-3];
+ const isMeadow=state.world==='meadow', pulling=isMeadow&&pullStart!==null, progress=pulling?clamp((t-pullStart)/4.2,0,1):0;
+ const shownRadius=pulling?a.radius-1:a.radius;
+ const tiles=geometry[shownRadius-3];
+ if(isMeadow&&(!state.ruinJoined||pulling)){
+  const [baseX,baseY]=project(a.radius,-1);
+  const gap=(1-progress)**2, xx=baseX+25+gap*62, yy=baseY-4-gap*46+Math.sin(t*1.25)*2*gap;
+  ctx.globalAlpha=pulling?Math.min(1,(1-progress)*4):1;
+  block(xx,yy+20,19,10,'#817577','#685d68','#514c5b');
+  block(xx,yy+10,24,12,'#997352','#86654f','#695047');
+  block(xx,yy,25,12,tone[1],tone[2],tone[3]);
+  for(let i=0;i<4;i++)diamond('#bec2a2',xx-12+i*7,yy+(i%2)*2,3,1.5);
+  if(ruinReady())for(let i=0;i<5;i++)box('#ffe4a49e',xx-17+i*8,yy-8+Math.sin(t*1.3+i)*5,2,2);
+  ctx.globalAlpha=1;
+ }
+ if(pulling&&progress>.4){
+  const blend=(progress-.4)/.6, eased=1-(1-blend)**2;
+  ctx.globalAlpha=blend;
+  for(const [tx,ty] of geometry[a.radius-3]){
+   if(inside(tx,ty,shownRadius))continue;
+   const [x,y]=project(tx,ty);
+   block(x+(1-eased)*64,y-(1-eased)*30,24.25,12,tone[1],tone[2],tone[3]);
+  }
+  ctx.globalAlpha=1;
+ }
  // Paint the lower tiers first, then tile faces from the back to the front.
  for(let level=3;level>=0;level--){
   for(const [tx,ty] of tiles){
    const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
    const inset=Math.max(Math.abs(tx),Math.abs(ty));
    const depth=level===0?0:level*12;
-   if(level>1&&inset>a.radius-level+1&&rnd(seed+9)<level*.24)continue;
-   if(level===3&&inset>a.radius-2&&rnd(seed+80)<.7)continue;
+   if(level>1&&inset>shownRadius-level+1&&rnd(seed+9)<level*.24)continue;
+   if(level===3&&inset>shownRadius-2&&rnd(seed+80)<.7)continue;
    if(level>0){
     const n=level===1?['#a07954','#8c644d','#765146']:['#8f8782','#726a71','#585361'];
     block(x,y+depth,24.5,12,n[0],n[1],n[2]);
@@ -326,6 +396,14 @@ function draw(t){
   diamond(tone[rnd(seed)>.52?0:1],x,y,24.15,12.1);
   line(tone[2]+'80',.75,[[x-23,y],[x,y+11.5],[x+23,y]]);
   for(let i=0;i<(state.low?2:7);i++){const xx=x+(rnd(seed+i*113)-.5)*31,yy=y+(rnd(seed+i*161)-.5)*8;box(i%3===0?'#fff4b980':tone[2]+'98',xx,yy,1+i%3,1+i%2)}
+  if(!a.tiles[tx+','+ty]){
+   for(let i=0;i<(state.low?1:4);i++){
+    const hx=x+(rnd(seed+i*71)-.5)*35,hy=y+(rnd(seed+i*43)-.5)*10;
+    const d=state.low?0:Math.sin(t*1.7+seed+i)*1.2;
+    line(tone[3]+'bc',.8,[[hx-2,hy-3],[hx,hy],[hx+1+d,hy-5],[hx,hy]]);
+    box(tone[1],hx+2,hy-3,1,2);
+   }
+  }
   if(selection)diamond('#fff1c32a',x,y,22,10);
  }
  const fall=state.world==='meadow'&&a.tiles['1,0']?.kind==='pond';
@@ -337,6 +415,18 @@ function draw(t){
   for(let i=0;i<7;i++)box('#dff3dc94',x+(rnd(i+4)-.5)*24,y+63+(t*5+i)%7,3,1);
  }
  const objects=[];
+ ruinSpot=null;
+ if(isMeadow){
+  const [rx,ry]=project(shownRadius-1,-1);
+  ruinSpot={x:rx,y:ry-13};
+  objects.push([ry,()=>{
+   diamond('#52604e70',rx+4,ry+2,19,8);
+   for(const [dx,dy,h] of [[-11,-5,11],[-4,-13,25],[8,-8,16]]){
+    block(rx+dx,ry+dy-h/2,4,h,'#b5b6a0','#858f82','#5b6962');
+    box(ruinReady()?'#f5dda0':'#626d63',rx+dx-2,ry+dy-h/2+5,2,3);
+   }
+  }]);
+ }
  for(const [tx,ty] of tiles){
   const [x,y]=project(tx,ty),tile=a.tiles[tx+','+ty];
   if(tile&&['pond','bridge','bath','path'].includes(tile.kind)){building(tile.kind,x,y,t);continue}
@@ -415,9 +505,10 @@ canvas.onpointermove=e=>{
 function clickAt(e){
  if(viewing){watch();return}
  const r=canvas.getBoundingClientRect(),x=((e.clientX-r.left)*canvas.width/r.width-transform.x)/transform.s,y=((e.clientY-r.top)*canvas.height/r.height-transform.y)/transform.s;
+ if(!selection&&ruinSpot&&Math.hypot(ruinSpot.x-x,ruinSpot.y-y)<15){visitRuins();return}
  if(!selection){const p=petSpots.find(p=>Math.hypot(p.x-x,p.y-y)<13);if(p)open('animals',p.id);return}
  const tx=Math.round((x/24+y/12)/2),ty=Math.round((y/12-x/24)/2),a=island();
- if(!inside(tx,ty,a.radius))return;
+ if(!inside(tx,ty,a.radius)||pullStart!==null)return;
  const k=tx+','+ty;
  if(selection==='grass')delete a.tiles[k];else a.tiles[k]={kind:selection,at:now()};
  save();toast(tr('島を模様替えしました','Island updated'));
@@ -500,6 +591,10 @@ function frame(ms){
   if(visitTime>=nextMiracle&&!miracle){
    const pending=momentsOrder.find(k=>!state.discoveries.includes(k));
    showMoment(pending||momentsOrder[momentIndex++%momentsOrder.length]);nextMiracle=visitTime+49;
+  }
+  if(pullStart!==null&&visitTime-pullStart>=4.2){
+   pullStart=null;
+   if(state.world==='meadow'&&!viewing)toast(tr('新しい土地がつながりました','The new land has joined your island'));
   }
   draw(visitTime);
  }
