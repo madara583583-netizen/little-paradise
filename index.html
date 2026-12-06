@@ -197,16 +197,28 @@ const project=(x,y)=>[(x-y)*24,(x+y)*12];
 function diamond(color,x,y,rx=24,ry=12){poly(color,[[x-rx,y],[x,y-ry],[x+rx,y],[x,y+ry]])}
 function tilesFor(r){const list=[];for(let x=-r;x<=r;x++)for(let y=-r;y<=r;y++)if(inside(x,y,r))list.push([x,y]);return list.sort((a,b)=>a[0]+a[1]-b[0]-b[1])}
 const geometry=[tilesFor(3),tilesFor(4),tilesFor(5)];
+function block(x,y,r,h,top,left,right){
+ const v=r/2;
+ poly(left,[[x-r,y],[x,y+v],[x,y+v+h],[x-r,y+h]]);
+ poly(right,[[x,y+v],[x+r,y],[x+r,y+h],[x,y+v+h]]);
+ diamond(top,x,y,r,v);
+}
 function tree(x,y,t,seed,fruit){
  const tone=island().season;
- const leaves={spring:['#4d7653','#78a168','#bad384'],summer:['#396d52','#5b9966','#9ac575'],autumn:['#87584a','#c38254','#edb870'],winter:['#587d7c','#83a6a3','#d5e6db']}[tone];
- const sway=state.low?0:Math.sin(t*1.6+seed)*1.4;
- diamond('#46594b55',x+4,y+1,17,7);box('#654e44',x-2,y-29,5,29);box('#b18b65',x,y-25,2,21);
- for(const [dx,dy,r] of [[-9,-29,10],[8,-28,12],[0,-39,15],[-9,-38,9],[8,-42,9]]){
-  disk(leaves[0],x+dx+sway,y+dy+2,r);disk(leaves[1],x+dx+sway,y+dy,r-2);
-  disk(leaves[2],x+dx+sway-2,y+dy-4,r*.47);
+ const leaves={spring:['#a1c66b','#719d55','#4e7946'],summer:['#8aba69','#5b9958','#426f46'],autumn:['#e2ab60','#b97d47','#87543e'],winter:['#dcebdc','#88ad9b','#5a837c']}[tone];
+ diamond('#38523059',x+5,y+2,17,8);
+ block(x,y-29,4,29,'#ba9265','#9a714f','#684a41');
+ for(let j=0;j<4;j++)box('#d3a97985',x-3,y-23+j*5,1,3);
+ const canopy=[[-10,-33,10],[9,-34,11],[0,-44,15],[-8,-48,9],[7,-51,9]];
+ for(let i=0;i<canopy.length;i++){
+  const [dx,dy,r]=canopy[i],xx=x+dx,yy=y+dy+(state.low?0:Math.round(Math.sin(t*1.2+seed)*.65));
+  block(xx,yy,r,8,leaves[0],leaves[1],leaves[2]);
+  for(let k=0;k<5;k++){
+   const u=rnd(seed*61+i*17+k*8),v=rnd(seed*41+i*77+k*5);
+   diamond(k%2?'#e7e6a859':'#45673b45',xx+(u-v)*r*.81,yy+(u+v-1)*r*.42,2+k%2,1+k%2*.5);
+   if(fruit&&k%3===0)box('#f4ad86',xx+(u-.5)*r,yy+r/2+1,3,3);
+  }
  }
- for(let i=0;i<14;i++){const tx=x+(rnd(i+seed*37)-.5)*27+sway,ty=y-26-rnd(i+seed*17)*23;box(fruit&&i%3===0?'#ed9983':leaves[2]+'88',tx,ty,fruit&&i%3===0?3:2,2)}
 }
 function cottage(x,y){
  diamond('#344a395e',x+5,y+4,29,11);
@@ -216,12 +228,14 @@ function cottage(x,y){
  poly('#6d4547',[[x-25,y-27],[x-14,y-48],[x+7,y-57],[x+28,y-31],[x,y-16]]);
  poly('#c27767',[[x-25,y-29],[x-14,y-49],[x+7,y-58],[x-4,y-38]]);
  poly('#9b5553',[[x-14,y-49],[x+7,y-58],[x+28,y-33],[x+26,y-30],[x+3,y-20],[x-4,y-38]]);
- for(let i=1;i<5;i++)line('#e7a17d65',1,[[x-12+i*3,y-46+i*4],[x+7+i*4,y-54+i*4]]);
+ for(let i=1;i<5;i++)line('#e7a17d8a',1,[[x-12+i*3,y-46+i*4],[x+7+i*4,y-54+i*4]]);
+ for(let j=0;j<5;j++)for(let i=0;i<4;i++){const xx=x+4+i*4,yy=y-14+j*4-i*2;if(yy<y+3)box((j+i)%3?'#e4b58c68':'#754f4b68',xx,yy,3,1)}
  box('#694b43',x+11,y-52,6,13);box('#e0ac86',x+10,y-54,9,3);
  box('#695347',x-9,y-13,6,14);box('#ffe2a1',x-18,y-20,6,5);box('#644d46',x-16,y-20,1,5);box('#ffda9b',x+7,y-15,8,6);box('#73534d',x+10,y-15,2,6);
 }
 function water(x,y,t,hot){
- diamond('#6e8b6b',x,y,24,12);diamond('#55999b',x,y,21,10);diamond('#6fb9b4',x,y-1,17,8);
+ diamond('#655e54',x,y,24,12);diamond('#467c8f',x,y+1,22,10);diamond('#63a6b0',x,y+1,18,8);
+ for(let i=0;i<4;i++)diamond(i%2?'#8bcccc66':'#356b8b66',x-11+i*7,y+(i%2?2:-2),4,2);
  for(let i=0;i<6;i++){const xx=x+(rnd(i+99)-.5)*23,yy=y+(rnd(i+809)-.5)*9;box('#d0f0ce99',xx,yy,2+4*(1+Math.sin(t*1.8+i)),1)}
  if(hot)for(let i=0;i<4;i++)box('#fff7de99',x-10+i*6+Math.sin(t+i)*2,y-8-((t*5+i*4)%14),2,4);
 }
@@ -281,27 +295,44 @@ function draw(t){
  transform={x:w*.51+camera.x,y:h*.48+camera.y,s:scale};
  ctx.save();ctx.translate(transform.x,transform.y);ctx.scale(scale,scale);
  const tiles=geometry[a.radius-3];
- for(const [tx,ty] of tiles){
-  const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
-  for(const edge of [0,1]){
-   if(edge===0?inside(tx,ty+1,a.radius):inside(tx+1,ty,a.radius))continue;
-   const dir=edge===0?-1:1,xx=x+dir*24,deep=30+rnd(seed+90)*28;
-   poly(edge===0?'#745a59':'#5c4b58',[[xx,y],[x,y+12],[x,y+deep+13],[x+dir*13,y+deep+1],[xx,y+deep*.66]]);
-   poly(edge===0?'#a47c64':'#8b695f',[[xx,y+5],[x,y+17],[x,y+25],[x+dir*11,y+23],[xx,y+14]]);
-   poly(tone[3],[[xx,y],[x,y+12],[x,y+17],[x+dir*9,y+14],[x+dir*9,y+16],[x+dir*15,y+11],[xx,y+8]]);
-   for(let j=0;j<6;j++){const u=rnd(seed+j*4),xx2=x+dir*u*21;box(j%2?'#c194765e':'#493d4b66',xx2,y+18+(1-u)*13+rnd(seed+j)*11,2+rnd(j+seed)*4,2)}
+ // Paint the lower tiers first, then tile faces from the back to the front.
+ for(let level=3;level>=0;level--){
+  for(const [tx,ty] of tiles){
+   const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
+   const inset=Math.max(Math.abs(tx),Math.abs(ty));
+   const depth=level===0?0:level*12;
+   if(level>1&&inset>a.radius-level+1&&rnd(seed+9)<level*.24)continue;
+   if(level===3&&inset>a.radius-2&&rnd(seed+80)<.7)continue;
+   if(level>0){
+    const n=level===1?['#a07954','#8c644d','#765146']:['#8f8782','#726a71','#585361'];
+    block(x,y+depth,24.5,12,n[0],n[1],n[2]);
+    for(let k=0;k<5;k++){
+     const dir=k%2?1:-1,u=rnd(seed+k*14+level*37),xx=x+dir*u*21;
+     box(k%3===0?'#e1b48862':'#3e343654',xx,y+depth+12-u*10+2+rnd(seed+k)*6,2+k%3,2+k%2);
+    }
+   }else{
+    block(x,y,24.5,12,tone[0],tone[2],tone[3]);
+    poly('#a87d57',[[x-24,y+6],[x,y+18],[x,y+24],[x-24,y+12]]);
+    poly('#87634d',[[x,y+18],[x+24,y+6],[x+24,y+12],[x,y+24]]);
+    for(let k=0;k<6;k++){
+     const dir=k%2?1:-1,u=rnd(seed+k*3),xx=x+dir*u*22;
+     box(k%3?'#614b4655':'#d4a36a88',xx,y+19-u*11+rnd(seed+k)*3,2+k%3,2);
+    }
+   }
   }
  }
  for(const [tx,ty] of tiles){
   const [x,y]=project(tx,ty),seed=(tx+8)*39+ty+8;
-  diamond(tone[rnd(seed)>.52?0:1],x,y,24.7,12.35);
+  diamond(tone[rnd(seed)>.52?0:1],x,y,24.15,12.1);
+  line(tone[2]+'80',.75,[[x-23,y],[x,y+11.5],[x+23,y]]);
   for(let i=0;i<(state.low?2:7);i++){const xx=x+(rnd(seed+i*113)-.5)*31,yy=y+(rnd(seed+i*161)-.5)*8;box(i%3===0?'#fff4b980':tone[2]+'98',xx,yy,1+i%3,1+i%2)}
   if(selection)diamond('#fff1c32a',x,y,22,10);
  }
  const fall=state.world==='meadow'&&a.tiles['1,0']?.kind==='pond';
  if(fall){
   const [x,y]=project(a.radius,0);
-  poly('#75bac2b5',[[x+5,y+9],[x+12,y+6],[x+15,y+48],[x+11,y+66],[x+5,y+58],[x+6,y+38]]);
+  poly('#64aabbda',[[x+5,y+9],[x+13,y+5],[x+13,y+59],[x+5,y+63]]);
+  poly('#95d6d5ba',[[x+5,y+9],[x+9,y+7],[x+9,y+61],[x+5,y+63]]);
   for(let i=0;i<9;i++){const yy=(t*24+i*8)%54;box(i%2?'#e4f6dbb0':'#83d3ce',x+6+i%5,y+11+yy,1,3+i%5)}
   for(let i=0;i<7;i++)box('#dff3dc94',x+(rnd(i+4)-.5)*24,y+63+(t*5+i)%7,3,1);
  }
